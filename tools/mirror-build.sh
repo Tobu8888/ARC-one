@@ -14,7 +14,7 @@
 set -euo pipefail
 
 SOURCE="${ARCONE_BUILD_URL:-https://phulimphad-app-574d7c35-f816-4f63-8605-0c80b4e2ff0e.static.hf.space}"
-TARGET="${1:-$HOME/Projects/arcone/pages-site}"
+TARGET="${1:-$HOME/Projects/airdrop/arc/arcone/pages-site}"
 
 command -v curl >/dev/null || { echo "curl is required"; exit 1; }
 
