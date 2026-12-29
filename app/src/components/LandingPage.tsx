@@ -1,7 +1,7 @@
 import { ArrowRight, Zap, Shield, FileText, Globe, ExternalLink } from 'lucide-react'
 import { TokenUSDC } from '@web3icons/react'
 import ArconeLockup from '@/components/ArconeLockup'
-import { getChainConfig, DEFAULT_CHAIN_ID } from '@/chainConfig'
+import { buildAddressExplorer, getChainConfig, DEFAULT_CHAIN_ID } from '@/chainConfig'
 
 const FEATURES = [
   {
@@ -109,7 +109,7 @@ export default function LandingPage({ onEnter, chainId = DEFAULT_CHAIN_ID }: { o
             <ArrowRight className="size-4" />
           </button>
           <a
-            href="https://explorer.arc.io/address/0x0F225c0FfB0bD7c5C50732Ab9e9D9BD91Ca79ea4"
+            href={buildAddressExplorer(chainId, cfg.payouts)}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-2 px-6 py-3.5 rounded-2xl text-sm font-semibold transition-all hover:opacity-80"
