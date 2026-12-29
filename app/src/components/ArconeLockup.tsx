@@ -24,18 +24,21 @@ export function ArconeModalIcon({ size = 18 }: { size?: number }) {
 /**
  * ArconeLockup — single source of truth for the ARCone logo lockup.
  * Renders: [icon logo.png LEFT] [wordmark arc_one.png RIGHT]
- * All sizes derived from prop h (height in px).
+ * All sizes derived from prop h (height in px); it shrinks with the screen on phones
+ * so the wallet button next to it still fits.
  */
 export default function ArconeLockup({ h }: { h: number }) {
-  const gap = Math.round(h * 0.26)
-  const wordmarkWidth = Math.round(h * 4.339)
+  const fit = (px: number) => `min(${px}px, ${(px * 0.21).toFixed(2)}vw)`
+  const height = fit(h)
+  const gap = fit(Math.round(h * 0.26))
+  const wordmarkWidth = fit(Math.round(h * 4.339))
   return (
     <a
       href="/"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        height: h,
+        height,
         gap,
         lineHeight: 0,
         flex: '0 0 auto',
@@ -48,8 +51,8 @@ export default function ArconeLockup({ h }: { h: number }) {
         aria-hidden="true"
         style={{
           display: 'block',
-          height: h,
-          width: h,
+          height,
+          width: height,
           objectFit: 'contain',
           flexShrink: 0,
           margin: 0,
@@ -63,7 +66,7 @@ export default function ArconeLockup({ h }: { h: number }) {
         alt="ARCone"
         style={{
           display: 'block',
-          height: h,
+          height,
           width: wordmarkWidth,
           objectFit: 'contain',
           flexShrink: 0,

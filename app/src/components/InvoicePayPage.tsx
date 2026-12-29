@@ -123,7 +123,7 @@ export default function InvoicePayPage({ invoiceId, chainId }: Props) {
 
   return (
     <div className="min-h-dvh flex flex-col" style={{ background: 'var(--bg-gradient)' }}>
-      <nav className="flex items-center justify-between px-6"
+      <nav className="flex items-center justify-between gap-2 px-4 sm:px-6"
         style={{ height: 56, borderBottom: '1px solid var(--border)', background: 'rgba(7,16,30,0.85)', backdropFilter: 'blur(16px)' }}>
         <ArconeLockup h={32} />
         <ConnectKitButton />

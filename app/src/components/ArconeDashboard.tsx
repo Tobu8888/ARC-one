@@ -358,26 +358,31 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
 
   const isWrongChain = isConnected && walletChainId !== undefined && walletChainId !== selectedChainId
 
+  const quickActions = (
+    <>
+      <button onClick={() => setShowCreateInvoice(true)} className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90" style={{ background: 'var(--surface-strong)', color: 'var(--ink)', border: '1px solid var(--border-strong)' }}>
+        <Plus className="size-3.5" />Invoice
+      </button>
+      <button onClick={() => setShowSendModal(true)} className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90" style={{ background: 'var(--accent)', color: 'var(--accent-cta-text)' }}>
+        <Plus className="size-3.5" />Payout
+      </button>
+    </>
+  )
+
   return (
     <div className="min-h-dvh" style={{ background: 'var(--bg-gradient)' }}>
       {/* Nav */}
-      <nav className="sticky top-0 z-40 flex items-center justify-between" style={{ height: 56, paddingLeft: 24, paddingRight: 20, background: 'rgba(7,16,30,0.85)', backdropFilter: 'blur(16px)', borderBottom: '1px solid var(--border)' }}>
+      <nav className="sticky top-0 z-40 flex items-center justify-between gap-2 px-4 sm:pl-6 sm:pr-5" style={{ height: 56, background: 'rgba(7,16,30,0.85)', backdropFilter: 'blur(16px)', borderBottom: '1px solid var(--border)' }}>
         <ArconeLockup h={32} />
         <div className="flex items-center gap-2">
           <NetworkSwitcher chainId={selectedChainId} onChange={id => { setSelectedChainId(id); setRealtimePayouts([]); onChainChange?.(id) }} />
-          {isConnected && (
-            <div className="flex items-center gap-1.5">
-              <button onClick={() => setShowCreateInvoice(true)} className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90" style={{ background: 'var(--surface-strong)', color: 'var(--ink)', border: '1px solid var(--border-strong)' }}>
-                <Plus className="size-3.5" />Invoice
-              </button>
-              <button onClick={() => setShowSendModal(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90" style={{ background: 'var(--accent)', color: 'var(--accent-cta-text)' }}>
-                <Plus className="size-3.5" />Payout
-              </button>
-            </div>
-          )}
+          {isConnected && <div className="hidden min-[800px]:flex items-center gap-1.5">{quickActions}</div>}
           <ConnectKitButton />
         </div>
       </nav>
+
+      {/* The top bar has no room for these on a narrow screen */}
+      {isConnected && <div className="flex min-[800px]:hidden max-w-2xl mx-auto px-4 pt-6 gap-2 [&>button]:flex-1">{quickActions}</div>}
 
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-5">
 
