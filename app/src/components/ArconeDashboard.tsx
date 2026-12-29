@@ -61,7 +61,7 @@ function NetworkSwitcher({ chainId, onChange }: { chainId: number; onChange: (id
     <div className="relative">
       <button
         onClick={() => setOpen(o => !o)}
-        className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-all hover:opacity-80"
+        className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-all hover:opacity-80"
         style={{ background: 'var(--surface-muted)', border: '1px solid var(--border)', color: 'var(--subtle)' }}
       >
         <Globe className="size-3" />
@@ -358,6 +358,10 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
 
   const isWrongChain = isConnected && walletChainId !== undefined && walletChainId !== selectedChainId
 
+  const networkSwitcher = (
+    <NetworkSwitcher chainId={selectedChainId} onChange={id => { setSelectedChainId(id); setRealtimePayouts([]); onChainChange?.(id) }} />
+  )
+
   const quickActions = (
     <>
       <button onClick={() => setShowCreateInvoice(true)} className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90" style={{ background: 'var(--surface-strong)', color: 'var(--ink)', border: '1px solid var(--border-strong)' }}>
@@ -375,14 +379,15 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
       <nav className="sticky top-0 z-40 flex items-center justify-between gap-2 px-4 sm:pl-6 sm:pr-5" style={{ height: 56, background: 'rgba(7,16,30,0.85)', backdropFilter: 'blur(16px)', borderBottom: '1px solid var(--border)' }}>
         <ArconeLockup h={32} />
         <div className="flex items-center gap-2">
-          <NetworkSwitcher chainId={selectedChainId} onChange={id => { setSelectedChainId(id); setRealtimePayouts([]); onChainChange?.(id) }} />
+          <div className="hidden sm:block">{networkSwitcher}</div>
           {isConnected && <div className="hidden min-[800px]:flex items-center gap-1.5">{quickActions}</div>}
           <ConnectKitButton />
         </div>
       </nav>
 
-      {/* The top bar has no room for these on a narrow screen */}
+      {/* The top bar has no room for these on narrow screens */}
       {isConnected && <div className="flex min-[800px]:hidden max-w-2xl mx-auto px-4 pt-6 gap-2 [&>button]:flex-1">{quickActions}</div>}
+      <div className="flex sm:hidden justify-center pt-4">{networkSwitcher}</div>
 
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-5">
 

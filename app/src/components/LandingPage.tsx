@@ -134,7 +134,7 @@ export default function LandingPage({ onEnter, chainId = DEFAULT_CHAIN_ID }: { o
 
         {/* Stats strip */}
         <div
-          className="flex items-center gap-6 mt-12 px-6 py-3 rounded-2xl"
+          className="flex items-center gap-3 sm:gap-6 mt-12 px-3 sm:px-6 py-3 rounded-2xl"
           style={{ background: 'var(--surface-strong)', border: '1px solid var(--border)' }}
         >
           {[
@@ -150,7 +150,7 @@ export default function LandingPage({ onEnter, chainId = DEFAULT_CHAIN_ID }: { o
               >
                 {s.value}
               </p>
-              <p className="text-[10px] uppercase tracking-widest mt-0.5" style={{ color: 'var(--subtle)' }}>
+              <p className="text-[10px] uppercase tracking-normal sm:tracking-widest mt-0.5" style={{ color: 'var(--subtle)' }}>
                 {s.label}
               </p>
             </div>
