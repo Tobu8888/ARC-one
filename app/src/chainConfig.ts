@@ -12,7 +12,7 @@ import { arcTestnet } from 'viem/chains'
 export const arcMainnetChain = defineChain({
   id: 5042,
   name: 'Arc',
-  nativeCurrency: { name: 'USDC', symbol: 'USDC', decimals: 6 },
+  nativeCurrency: { name: 'USDC', symbol: 'USDC', decimals: 18 }, // gas view; the ERC-20 view has 6
   rpcUrls: { default: { http: ['https://rpc.mainnet.arc.io'] } },
   blockExplorers: { default: { name: 'Arc Explorer', url: 'https://explorer.arc.io' } },
 })
@@ -29,7 +29,6 @@ export interface ArconeChainConfig {
   payouts: `0x${string}`
   payoutsDeployBlock: bigint      // first block to scan from for PayoutSent
   invoice: `0x${string}`
-  invoiceDeployBlock: bigint      // first block to scan from for InvoiceCreated
   isTestnet: boolean
 }
 
@@ -45,7 +44,6 @@ export const ARCONE_CHAINS: Record<number, ArconeChainConfig> = {
     payouts: '0x038d0d457abb5a26cc95c4ea067df48dca5a36c4',
     payoutsDeployBlock: 0n, // testnet uses explorer API, not block scan
     invoice: '0x5bdfa49f0ba18891c78881541ec34eb3988b9fb1',
-    invoiceDeployBlock: 0n, // testnet uses explorer API, not block scan
     isTestnet: true,
   },
   // Arc Mainnet
@@ -59,7 +57,6 @@ export const ARCONE_CHAINS: Record<number, ArconeChainConfig> = {
     payouts: '0x0F225c0FfB0bD7c5C50732Ab9e9D9BD91Ca79ea4',
     payoutsDeployBlock: 28544933n,
     invoice: '0x1D0c34B719E3EE10d1904a80b66F69033E440984',
-    invoiceDeployBlock: 28568790n,
     isTestnet: false,
   },
 }

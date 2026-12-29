@@ -378,9 +378,9 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
         {/* Hero stats */}
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: 'Total paid out', value: !isConnected || status === 'loading' ? '—' : fmt(totalPaid), unit: 'USDC' },
-            { label: 'WHT withheld', value: !isConnected || status === 'loading' ? '—' : fmt(totalWHT), unit: 'USDC' },
-            { label: 'Transactions', value: status === 'loading' || !isConnected ? '—' : myEvents.length.toString(), unit: 'payouts' },
+            { label: 'Total paid out', value: !isConnected || status !== 'done' ? '—' : fmt(totalPaid), unit: 'USDC' },
+            { label: 'WHT withheld', value: !isConnected || status !== 'done' ? '—' : fmt(totalWHT), unit: 'USDC' },
+            { label: 'Transactions', value: !isConnected || status !== 'done' ? '—' : myEvents.length.toString(), unit: 'payouts' },
           ].map(stat => (
             <div key={stat.label} className="rounded-2xl p-3.5" style={{ background: 'var(--surface-strong)', border: '1px solid var(--border)' }}>
               <p className="text-[10px] uppercase tracking-widest mb-1" style={{ color: 'var(--subtle)' }}>{stat.label}</p>
@@ -461,7 +461,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
             {isPayoutsCapped && (
               <div className="rounded-2xl px-4 py-2.5 flex items-center gap-2" style={{ background: 'rgba(245,200,66,0.07)', border: '1px solid rgba(245,200,66,0.18)' }}>
                 <Clock className="size-3.5 shrink-0" style={{ color: 'var(--wht-gold)' }} />
-                <p className="text-xs" style={{ color: 'var(--wht-gold)' }}>Partial history shown — scan limit reached. Newest 600k blocks covered.</p>
+                <p className="text-xs" style={{ color: 'var(--wht-gold)' }}>Partial history — some older payouts are not loaded yet. Reload to continue.</p>
               </div>
             )}
             {!isConnected && status !== 'loading' && (
@@ -588,7 +588,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
                 {isInvCapped && (
                   <div className="rounded-2xl px-4 py-2.5 flex items-center gap-2" style={{ background: 'rgba(245,200,66,0.07)', border: '1px solid rgba(245,200,66,0.18)' }}>
                     <Clock className="size-3.5 shrink-0" style={{ color: 'var(--wht-gold)' }} />
-                    <p className="text-xs" style={{ color: 'var(--wht-gold)' }}>Partial list — scan limit reached. Newest 600k blocks covered.</p>
+                    <p className="text-xs" style={{ color: 'var(--wht-gold)' }}>Partial list — only the newest 500 invoices were checked.</p>
                   </div>
                 )}
                 {invStatus === 'error' && (

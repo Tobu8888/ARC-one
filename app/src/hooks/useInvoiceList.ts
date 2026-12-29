@@ -1,17 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { createPublicClient, http, encodeFunctionData, decodeFunctionResult, parseAbiItem } from 'viem'
+import { createPublicClient, http, encodeFunctionData, decodeFunctionResult } from 'viem'
 import { arcMainnetChain, arcTestnetChain } from '@/chainConfig'
 import { ARCONE_INVOICE_ABI } from '@/contracts/ArconeInvoice'
 import type { InvoiceData } from '@/contracts/ArconeInvoice'
 import { getChainConfig } from '@/chainConfig'
 
-const INVOICE_CREATED_ABI = parseAbiItem(
-  'event InvoiceCreated(uint256 indexed id, address indexed payee, address indexed payer, uint256 amount, string memo, uint256 dueDate)'
-)
-
-const WINDOW = 10_000n        // blocks per getLogs call — [from, from+WINDOW-1] = exactly WINDOW blocks
-const MAX_WINDOWS = 60        // cap to avoid unbounded scans
-const INTER_WINDOW_MS = 100   // delay between windows (ms)
+const INVOICES_PER_CALL = 50   // getInvoice reads bundled into one multicall
+const MAX_INVOICES = 500       // newest invoices checked per load
 
 const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11' as const
 
@@ -31,48 +26,15 @@ function makeClient(chainId: number) {
   return createPublicClient({ chain, transport: http(cfg.rpc) })
 }
 
-// ---- RPC windowed scan: fetch InvoiceCreated ids for a payee ----
-// payee is indexed topic[2] — getLogs filters by it precisely.
-// Each window is [start, start+WINDOW-1] = exactly WINDOW blocks.
-// Scans forward from deployBlock; stops at head or MAX_WINDOWS.
-async function fetchInvoiceIdsRpc(
-  chainId: number,
-  contract: string,
-  payee: string,
-  deployBlock: bigint,
-): Promise<{ ids: bigint[]; capped: boolean }> {
-  const client = makeClient(chainId)
-  const head = await client.getBlockNumber()
-  const ids: bigint[] = []
-  let windowStart = deployBlock
-  let windowCount = 0
-  let capped = false
-
-  while (windowStart <= head) {
-    if (windowCount >= MAX_WINDOWS) { capped = true; break }
-
-    const windowEnd = windowStart + WINDOW - 1n < head ? windowStart + WINDOW - 1n : head
-
-    const logs = await client.getLogs({
-      address: contract as `0x${string}`,
-      event: INVOICE_CREATED_ABI,
-      args: { payee: payee as `0x${string}` },
-      fromBlock: windowStart,
-      toBlock: windowEnd,
-    })
-    for (const log of logs) {
-      const id = (log.args as { id?: bigint }).id
-      if (id !== undefined && !ids.includes(id)) ids.push(id)
-    }
-
-    windowStart = windowEnd + 1n
-    windowCount++
-    if (windowStart <= head) {
-      await new Promise(r => setTimeout(r, INTER_WINDOW_MS))
-    }
-  }
-
-  return { ids, capped }
+// ---- RPC: newest invoice ids, straight from the contract's counter ----
+// Ids run 1..invoiceCount, so no log scan is needed. The payee filter happens
+// after the invoices are read, which also covers ones reassigned to this payee.
+async function fetchInvoiceIdsRpc(chainId: number, contract: string): Promise<{ ids: bigint[]; capped: boolean }> {
+  const count = Number(await makeClient(chainId).readContract({
+    address: contract as `0x${string}`, abi: ARCONE_INVOICE_ABI, functionName: 'invoiceCount',
+  }) as bigint)
+  const ids = Array.from({ length: Math.min(count, MAX_INVOICES) }, (_, i) => BigInt(count - i))
+  return { ids, capped: count > MAX_INVOICES }
 }
 
 // ---- Explorer: fetch InvoiceCreated ids for a payee ----
@@ -106,7 +68,7 @@ async function fetchInvoiceIds(explorerBase: string, contract: string, payee: st
   return ids
 }
 
-// ---- Multicall3: read all invoices in ONE RPC call ----
+// ---- Multicall3: read invoices in bundles ----
 async function fetchAllInvoiceData(chainId: number, contract: string, ids: bigint[]): Promise<InvoiceData[]> {
   if (ids.length === 0) return []
   const client = makeClient(chainId)
@@ -117,12 +79,15 @@ async function fetchAllInvoiceData(chainId: number, contract: string, ids: bigin
     callData: encodeFunctionData({ abi: ARCONE_INVOICE_ABI, functionName: 'getInvoice', args: [id] }),
   }))
 
-  const results = await client.readContract({
-    address: MULTICALL3,
-    abi: MULTICALL3_ABI,
-    functionName: 'aggregate3',
-    args: [calls],
-  }) as Array<{ success: boolean; returnData: `0x${string}` }>
+  const results: Array<{ success: boolean; returnData: `0x${string}` }> = []
+  for (let i = 0; i < calls.length; i += INVOICES_PER_CALL) {
+    results.push(...await client.readContract({
+      address: MULTICALL3,
+      abi: MULTICALL3_ABI,
+      functionName: 'aggregate3',
+      args: [calls.slice(i, i + INVOICES_PER_CALL)],
+    }))
+  }
 
   const out: InvoiceData[] = []
   for (let i = 0; i < results.length; i++) {
@@ -190,13 +155,13 @@ async function loadInvoices(
       return
     }
   } else {
-    // Mainnet: windowed getLogs from deployBlock, payee topic filter
+    // Mainnet: enumerate ids from the contract
     try {
-      const result = await fetchInvoiceIdsRpc(chainId, cfg.invoice, payee, cfg.invoiceDeployBlock)
+      const result = await fetchInvoiceIdsRpc(chainId, cfg.invoice)
       ids = result.ids
       setIsCapped(result.capped)
     } catch (e) {
-      console.error('[ARCone] RPC getLogs scan failed', e)
+      console.error('[ARCone] invoiceCount read failed', e)
       setError('Could not load invoice list from chain')
       setStatus('error')
       return

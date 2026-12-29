@@ -2,46 +2,23 @@
  * usePayoutHistory — loads PayoutSent history for a given chain.
  *
  * Testnet:  GET <explorerBase>/api/v2/addresses/<addr>/logs  (Blockscout, paginated)
- * Mainnet:  windowed getLogs from deployBlock to head, 10,000 blocks per window,
- *           100 ms delay between windows, session-cached, 60-window cap.
- *
- * Window boundary: fromBlock = start, toBlock = start + WINDOW - 1
- * so each window is exactly WINDOW blocks (never WINDOW + 1).
+ * Mainnet:  bisect on totalPayouts() at past blocks, then getLogs only where it
+ *           changed. Progress is kept in localStorage. See payout-scan.ts.
  */
 
 import { useState, useEffect, useRef } from 'react'
 import { createPublicClient, http, parseAbiItem, decodeEventLog } from 'viem'
 import { arcMainnetChain, arcTestnetChain, getChainConfig } from '@/chainConfig'
 import { ARCONE_PAYOUTS_ABI } from '@/contracts/ArconePayouts'
+import { scanPayouts, loadScanState, saveScanState, type PayoutEvent } from '@/payout-scan'
 
-const WINDOW = 10_000n          // blocks per getLogs call (inclusive boundary: [from, from+WINDOW-1])
-const MAX_WINDOWS = 60          // cap to avoid unbounded scans
-const INTER_WINDOW_MS = 100     // delay between windows
+export type { PayoutEvent }
 
 const PAYOUT_SENT_ABI = parseAbiItem(
   'event PayoutSent(uint256 indexed payoutId, address indexed sender, address indexed recipient, uint256 grossAmount, uint256 withheldAmount, uint256 netAmount, uint16 withholdingBps, string memo, uint256 timestamp)'
 )
 
-export interface PayoutEvent {
-  payoutId: bigint
-  sender: string
-  recipient: string
-  grossAmount: bigint
-  withheldAmount: bigint
-  netAmount: bigint
-  withholdingBps: number
-  memo: string
-  timestamp: bigint
-  txHash: string
-  logIndex: number
-  blockNumber: bigint
-}
-
 type Status = 'idle' | 'loading' | 'done' | 'error'
-
-// ── Session cache keyed by chainId ─────────────────────────────────────────
-// Avoids re-scanning on tab focus / minor re-renders.
-const rpcCache = new Map<number, PayoutEvent[]>()
 
 // ── ABI decoding helpers ───────────────────────────────────────────────────
 
@@ -127,63 +104,33 @@ async function fetchFromExplorer(explorerBase: string, address: string): Promise
   return results
 }
 
-// ── Windowed RPC scan (mainnet) ────────────────────────────────────────────
-// Each window covers [start, start + WINDOW - 1], exactly WINDOW blocks.
-// Scans forward from deployBlock; stops at head or MAX_WINDOWS, whichever comes first.
-// Returns { events, capped } where capped=true means the cap was hit before head.
+// ── RPC scan (mainnet) ─────────────────────────────────────────────────────
 
-async function fetchFromRpcWindowed(
+async function fetchFromRpc(
   chainId: number,
-  address: string,
+  address: `0x${string}`,
   deployBlock: bigint,
-): Promise<{ events: PayoutEvent[]; capped: boolean }> {
+): Promise<{ events: PayoutEvent[]; complete: boolean }> {
   const chain = chainId === 5042 ? arcMainnetChain : arcTestnetChain
-  const rpc = getChainConfig(chainId).rpc
-  const client = createPublicClient({ chain, transport: http(rpc) })
-  const head = await client.getBlockNumber()
+  // payout-scan does its own retries
+  const client = createPublicClient({ chain, transport: http(getChainConfig(chainId).rpc, { retryCount: 0 }) })
 
-  const results: PayoutEvent[] = []
-  let windowStart = deployBlock
-  let windowCount = 0
-  let capped = false
+  const { state, complete } = await scanPayouts({
+    head: () => client.getBlockNumber({ cacheTime: 0 }),
+    countAt: async blockNumber => await client.readContract({
+      address, abi: ARCONE_PAYOUTS_ABI, functionName: 'totalPayouts', blockNumber,
+    }) as bigint,
+    logsIn: async (fromBlock, toBlock) => {
+      const logs = await client.getLogs({ address, event: PAYOUT_SENT_ABI, strict: true, fromBlock, toBlock })
+      return logs.map(log => ({
+        ...log.args,
+        txHash: log.transactionHash, logIndex: log.logIndex, blockNumber: log.blockNumber,
+      }))
+    },
+  }, deployBlock, loadScanState(chainId, address))
 
-  while (windowStart <= head) {
-    if (windowCount >= MAX_WINDOWS) { capped = true; break }
-
-    // Inclusive window: [windowStart, windowStart + WINDOW - 1], clamped to head
-    const windowEnd = windowStart + WINDOW - 1n < head ? windowStart + WINDOW - 1n : head
-
-    const logs = await client.getLogs({
-      address: address as `0x${string}`,
-      event: PAYOUT_SENT_ABI,
-      fromBlock: windowStart,
-      toBlock: windowEnd,
-    })
-
-    for (const log of logs) {
-      const a = log.args as {
-        payoutId: bigint; sender: string; recipient: string
-        grossAmount: bigint; withheldAmount: bigint; netAmount: bigint
-        withholdingBps: number; memo: string; timestamp: bigint
-      }
-      if (!a) continue
-      results.push({
-        payoutId: a.payoutId, sender: a.sender, recipient: a.recipient,
-        grossAmount: a.grossAmount, withheldAmount: a.withheldAmount, netAmount: a.netAmount,
-        withholdingBps: a.withholdingBps, memo: a.memo, timestamp: a.timestamp,
-        txHash: log.transactionHash ?? '', logIndex: log.logIndex ?? 0, blockNumber: log.blockNumber ?? 0n,
-      })
-    }
-
-    windowStart = windowEnd + 1n
-    windowCount++
-
-    if (windowStart <= head) {
-      await new Promise(r => setTimeout(r, INTER_WINDOW_MS))
-    }
-  }
-
-  return { events: results, capped }
+  saveScanState(chainId, address, state)
+  return { events: state.events, complete }
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────────
@@ -211,6 +158,7 @@ export function usePayoutHistory(chainId: number, realtimeEvents: PayoutEvent[])
       if (cfg.explorerSupportsLogs) {
         try {
           const hist = await fetchFromExplorer(cfg.explorerBase, address)
+          if (loadedChainRef.current !== chainId) return
           hist.sort((a, b) => a.blockNumber !== b.blockNumber ? Number(b.blockNumber - a.blockNumber) : b.logIndex - a.logIndex)
           setEvents(hist)
           setStatus('done')
@@ -220,26 +168,17 @@ export function usePayoutHistory(chainId: number, realtimeEvents: PayoutEvent[])
         }
       }
 
-      // Mainnet (or testnet explorer fallback): windowed RPC scan
-      // Check session cache first
-      const cached = rpcCache.get(chainId)
-      if (cached) {
-        setEvents(cached)
-        setIsFallback(true)
-        setStatus('done')
-        return
-      }
-
+      // Mainnet (or testnet explorer fallback)
       try {
-        const { events: hist, capped } = await fetchFromRpcWindowed(chainId, address, cfg.payoutsDeployBlock)
-        hist.sort((a, b) => a.blockNumber !== b.blockNumber ? Number(b.blockNumber - a.blockNumber) : b.logIndex - a.logIndex)
-        rpcCache.set(chainId, hist)
+        const { events: hist, complete } = await fetchFromRpc(chainId, address, cfg.payoutsDeployBlock)
+        if (loadedChainRef.current !== chainId) return   // user switched network meanwhile
         setEvents(hist)
         setIsFallback(!cfg.explorerSupportsLogs)
-        setIsCapped(capped)
+        setIsCapped(!complete)
         setStatus('done')
       } catch (rpcErr) {
-        console.error('[ARCone] RPC windowed scan failed', rpcErr)
+        if (loadedChainRef.current !== chainId) return
+        console.error('[ARCone] RPC payout scan failed', rpcErr)
         setStatus('error')
       }
     })()

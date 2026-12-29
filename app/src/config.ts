@@ -17,7 +17,7 @@ const mainnetCfg = ARCONE_CHAINS[5042]
 export const arcMainnet = defineChain({
   id: 5042,
   name: 'Arc',
-  nativeCurrency: { name: 'USDC', symbol: 'USDC', decimals: 6 },
+  nativeCurrency: { name: 'USDC', symbol: 'USDC', decimals: 18 }, // gas view; the ERC-20 view has 6
   rpcUrls: { default: { http: [mainnetCfg.rpc] } },
   blockExplorers: { default: { name: 'Arc Explorer', url: mainnetCfg.explorerBase } },
 })
