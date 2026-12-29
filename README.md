@@ -53,7 +53,10 @@ withholding off, and an invoice created and paid. The web app opens on Arc mainn
 can switch to Arc testnet, where the faucet button appears and the testnet contracts are
 used instead.
 
-Paying a list of contractors and exporting withholding receipts work from the command
-line today (`tools/batch-payout.js`, `tools/export-wht.js`); neither is in the web app
-yet, and the contract still has no batch entry point, so a batch is one transaction per
-contractor sharing a single approval.
+The web app also exports withholding records, by month or all time, as CSV or a printable
+page, and lists the invoices a wallet has issued as well as those it has to pay or has
+already paid.
+
+Paying a list of contractors works from the command line only (`tools/batch-payout.js`).
+The contract has no batch entry point, so a batch is one transaction per contractor
+sharing a single approval.

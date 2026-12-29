@@ -11,7 +11,9 @@ switch to testnet.
 - Send USDC to contractors anywhere in the world, settled in <2 seconds
 - Automatic 3% withholding tax split on every payout — withheld amount goes to treasury
 - On-chain WHT receipt per transaction (a record, not a tax filing)
-- Create invoices and share a payment link — client pays with one click
+- Create invoices and share a payment link — client approves USDC, then pays
+- See invoices issued by the wallet, and those it has to pay or has already paid
+- Export withholding records by month or all time, as CSV or a printable page
 - Non-custodial: keys never leave the user's device
 
 ---
@@ -72,7 +74,9 @@ No longer used, testnet only:
 | `src/components/ArconeDashboard.tsx` | Main dashboard — payouts, WHT receipts, invoices tabs |
 | `src/components/SendPayoutModal.tsx` | New payout modal — approve USDC + call sendPayout() |
 | `src/components/CreateInvoiceModal.tsx` | Create invoice modal |
-| `src/components/InvoicePayPage.tsx` | Public pay page, `/?invoice=<id>&chain=<chainId>` |
+| `src/components/InvoicePayPage.tsx` | Public pay page, `/?invoice=<id>&chain=<chainId>`; offers to switch network |
+| `src/components/InvoiceRow.tsx` | One invoice in the "Issued by me" or "To pay" list |
+| `src/hooks/useInvoiceList.ts` | Loads invoices the wallet issued, was billed on, or paid |
 | `src/components/ArconeLockup.tsx` | Shared logo lockup component (SINGLE source for logo.png + arc_one.png) |
 | `src/contracts/ArconePayouts.ts` | ABI for the ArconePayouts contract |
 | `src/contracts/ArconeInvoice.ts` | ABI for the ArconeInvoice contract |
@@ -89,7 +93,6 @@ No longer used, testnet only:
 ## Roadmap (not yet built)
 
 - Batch payouts — pay multiple contractors in one transaction
-- Invoice history for the payer
 - PromptPay QR for Thai fiat onramp
 
 ---
