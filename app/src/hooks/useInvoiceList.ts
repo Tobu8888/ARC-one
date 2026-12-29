@@ -208,13 +208,21 @@ export function useInvoiceList(chainId: number, payee: string | undefined) {
   const loadKey = `${chainId}:${payee ?? ''}`
   const prevKeyRef = useRef('')
 
+  // Reads finish out of order. One started for another chain or wallet must not
+  // write into this list: ids repeat across chains, so it would look legitimate.
+  const isCurrent = useCallback(() => prevKeyRef.current === loadKey, [loadKey])
+  const load = useCallback((p: string) => {
+    const guard = <T,>(set: (v: T) => void) => (v: T) => { if (isCurrent()) set(v) }
+    return loadInvoices(chainId, p, guard(setItems), guard(setStatus), guard(setError), guard(setIsCapped))
+  }, [chainId, isCurrent])
+
   if (prevKeyRef.current !== loadKey) {
     prevKeyRef.current = loadKey
     if (!payee) {
       run(() => Promise.resolve().then(() => { setItems([]); setStatus('idle'); setError(null); setIsCapped(false) }))
     } else {
       const p = payee
-      run(() => loadInvoices(chainId, p, setItems, setStatus, setError, setIsCapped))
+      run(() => { setItems([]); return load(p) })
     }
   }
 
@@ -227,24 +235,24 @@ export function useInvoiceList(chainId: number, payee: string | undefined) {
   const refresh = useCallback(() => {
     if (!payee) return
     const p = payee
-    run(() => loadInvoices(chainId, p, setItems, setStatus, setError, setIsCapped))
-  }, [chainId, payee, run])
+    run(() => load(p))
+  }, [payee, run, load])
 
   const refreshOne = useCallback(async (id: bigint) => {
     const cfg = getChainConfig(chainId)
     try {
       const d = await fetchInvoiceData(chainId, cfg.invoice, id)
-      setItems(prev => prev.map(item => item.id === id ? { id, data: d } : item))
+      if (isCurrent()) setItems(prev => prev.map(item => item.id === id ? { id, data: d } : item))
     } catch (e) { console.error('[ARCone] refreshOne failed', e) }
-  }, [chainId])
+  }, [chainId, isCurrent])
 
   const prepend = useCallback(async (id: bigint) => {
     const cfg = getChainConfig(chainId)
     try {
       const d = await fetchInvoiceData(chainId, cfg.invoice, id)
-      setItems(prev => prev.some(item => item.id === id) ? prev : [{ id, data: d }, ...prev])
+      if (isCurrent()) setItems(prev => prev.some(item => item.id === id) ? prev : [{ id, data: d }, ...prev])
     } catch (e) { console.error('[ARCone] prepend failed', e) }
-  }, [chainId])
+  }, [chainId, isCurrent])
 
   return { items, status, errorMsg, isCapped, refresh, refreshOne, prepend }
 }

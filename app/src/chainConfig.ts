@@ -76,3 +76,8 @@ export function buildTxExplorer(chainId: number, txHash: string): string {
 export function buildAddressExplorer(chainId: number, address: string): string {
   return `${getChainConfig(chainId).explorerBase}/address/${address}`
 }
+
+/** Ids repeat across chains, so a pay link must say which chain its invoice is on. */
+export function buildInvoiceLink(chainId: number, id: bigint): string {
+  return `${window.location.origin}/?invoice=${id}&chain=${chainId}`
+}

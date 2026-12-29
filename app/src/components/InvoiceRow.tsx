@@ -4,7 +4,7 @@ import { Copy, Check, ExternalLink, X, Loader2 } from 'lucide-react'
 import { TokenUSDC } from '@web3icons/react'
 import { usdcDecimalsFor, Amount } from '@/onchain-money'
 import { ARCONE_INVOICE_ABI } from '@/contracts/ArconeInvoice'
-import { buildTxExplorer, getChainConfig } from '@/chainConfig'
+import { buildInvoiceLink, buildTxExplorer, getChainConfig } from '@/chainConfig'
 import type { InvoiceItem } from '@/hooks/useInvoiceList'
 
 const PAGE_LOAD_SEC = BigInt(Math.floor(performance.timeOrigin / 1000))
@@ -13,10 +13,6 @@ const ZERO_ADDR = '0x0000000000000000000000000000000000000000'
 function fmtDate(ts: bigint) {
   if (ts === 0n) return null
   return new Date(Number(ts) * 1000).toISOString().slice(0, 10)
-}
-
-function shareUrl(id: bigint) {
-  return `${window.location.origin}/?invoice=${id}`
 }
 
 function StatusBadge({ status, dueDate }: { status: 0 | 1 | 2; dueDate: bigint }) {
@@ -39,10 +35,10 @@ function StatusBadge({ status, dueDate }: { status: 0 | 1 | 2; dueDate: bigint }
   )
 }
 
-function CopyLinkButton({ id }: { id: bigint }) {
+function CopyLinkButton({ id, chainId }: { id: bigint; chainId: number }) {
   const [copied, setCopied] = useState(false)
   const copy = () => {
-    void navigator.clipboard.writeText(shareUrl(id))
+    void navigator.clipboard.writeText(buildInvoiceLink(chainId, id))
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -137,8 +133,8 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <CopyLinkButton id={id} />
-            <a href={shareUrl(id)} target="_blank" rel="noreferrer"
+            <CopyLinkButton id={id} chainId={chainId} />
+            <a href={buildInvoiceLink(chainId, id)} target="_blank" rel="noreferrer"
               className="flex items-center gap-1 text-[10px] font-medium px-2 py-1 rounded-lg transition-all hover:opacity-80"
               style={{ background: 'var(--surface-muted)', color: 'var(--muted)', border: '1px solid var(--border)' }}>
               <ExternalLink className="size-3" />Preview

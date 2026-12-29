@@ -8,22 +8,16 @@ import { Amount, usdcDecimalsFor } from '@/onchain-money'
 import { ARCONE_INVOICE_ABI, type InvoiceData } from '@/contracts/ArconeInvoice'
 import { getChainConfig, buildTxExplorer } from '@/chainConfig'
 import ArconeLockup from '@/components/ArconeLockup'
-import { DEFAULT_CHAIN_ID } from '@/chainConfig'
 
 const STATUS_LABELS = ['Pending', 'Paid', 'Cancelled']
 const PAGE_LOAD_SEC = BigInt(Math.floor(performance.timeOrigin / 1000))
 
-interface Props { invoiceId: string }
+interface Props { invoiceId: string; chainId: number }
 
 type PayStep = 'idle' | 'approving' | 'paying' | 'done'
 
-export default function InvoicePayPage({ invoiceId }: Props) {
+export default function InvoicePayPage({ invoiceId, chainId }: Props) {
   const { address, isConnected } = useAccount()
-  // Invoice pay page always uses the chain the invoice was created on.
-  // For simplicity we use DEFAULT_CHAIN_ID (Arc Mainnet). If the user switches
-  // chains in the parent, the chainId prop could be threaded here, but for the
-  // public pay link we always target mainnet.
-  const chainId = DEFAULT_CHAIN_ID
   const cfg = getChainConfig(chainId)
   const USDC_ADDRESS = cfg.usdc
   const [payStep, setPayStep] = useState<PayStep>('idle')

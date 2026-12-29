@@ -5,7 +5,7 @@ import { X, FileText, CheckCircle2, Loader2, Copy, Check, ExternalLink } from 'l
 import { TokenUSDC } from '@web3icons/react'
 import { parseUsdc } from '@/onchain-money'
 import { ARCONE_INVOICE_ABI } from '@/contracts/ArconeInvoice'
-import { getChainConfig, buildTxExplorer } from '@/chainConfig'
+import { buildInvoiceLink, getChainConfig, buildTxExplorer } from '@/chainConfig'
 
 const TODAY_LOCAL = new Date(performance.timeOrigin).toLocaleDateString('en-CA')
 
@@ -96,7 +96,7 @@ export default function CreateInvoiceModal({ chainId, onClose, onCreated }: Prop
   }
 
   const invoiceUrl = createdId !== null
-    ? `${window.location.origin}/?invoice=${createdId.toString()}`
+    ? buildInvoiceLink(chainId, createdId)
     : ''
 
   const copyLink = () => {
