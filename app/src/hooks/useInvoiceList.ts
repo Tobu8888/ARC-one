@@ -27,45 +27,15 @@ function makeClient(chainId: number) {
 }
 
 // ---- RPC: newest invoice ids, straight from the contract's counter ----
-// Ids run 1..invoiceCount, so no log scan is needed. The payee filter happens
-// after the invoices are read, which also covers ones reassigned to this payee.
-async function fetchInvoiceIdsRpc(chainId: number, contract: string): Promise<{ ids: bigint[]; capped: boolean }> {
+// Ids run 1..invoiceCount, so no log scan is needed. The wallet filter happens
+// after the invoices are read: an open-link invoice only gets its payer when it
+// is paid, so the creation log cannot tell who paid it.
+async function fetchInvoiceIds(chainId: number, contract: string): Promise<{ ids: bigint[]; capped: boolean }> {
   const count = Number(await makeClient(chainId).readContract({
     address: contract as `0x${string}`, abi: ARCONE_INVOICE_ABI, functionName: 'invoiceCount',
   }) as bigint)
   const ids = Array.from({ length: Math.min(count, MAX_INVOICES) }, (_, i) => BigInt(count - i))
   return { ids, capped: count > MAX_INVOICES }
-}
-
-// ---- Explorer: fetch InvoiceCreated ids for a payee ----
-async function fetchInvoiceIds(explorerBase: string, contract: string, payee: string): Promise<bigint[]> {
-  const ids: bigint[] = []
-  const payeeNorm = payee.toLowerCase()
-  let nextPage: string | null = null
-  while (true) {
-    const url = `${explorerBase}/api/v2/addresses/${contract}/logs${nextPage ? '?' + nextPage : ''}`
-    const res = await fetch(url)
-    if (!res.ok) throw new Error(`Explorer API ${res.status}: ${url}`)
-    const json = await res.json() as {
-      items: Array<{ topics: string[] }>
-      next_page_params: Record<string, string> | null
-    }
-    for (const item of json.items) {
-      if (!item.topics || item.topics.length < 3) continue
-      const payeeTopic = item.topics[2]
-      if (!payeeTopic) continue
-      if (('0x' + payeeTopic.slice(26)).toLowerCase() !== payeeNorm) continue
-      const idHex = item.topics[1]
-      if (!idHex) continue
-      const id = BigInt(idHex)
-      if (!ids.includes(id)) ids.push(id)
-    }
-    if (!json.next_page_params) break
-    nextPage = new URLSearchParams(
-      Object.entries(json.next_page_params).map(([k, v]) => [k, String(v)])
-    ).toString()
-  }
-  return ids
 }
 
 // ---- Multicall3: read invoices in bundles ----
@@ -129,9 +99,12 @@ function useAsyncRunner() {
 export type InvoiceListStatus = 'idle' | 'loading' | 'done' | 'error'
 export interface InvoiceItem { id: bigint; data: InvoiceData }
 
+export const isSameAddress = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
+
+/** Loads every invoice this wallet issued, was billed on, or paid. */
 async function loadInvoices(
   chainId: number,
-  payee: string,
+  wallet: string,
   setItems: (v: InvoiceItem[]) => void,
   setStatus: (v: InvoiceListStatus) => void,
   setError: (v: string | null) => void,
@@ -144,28 +117,15 @@ async function loadInvoices(
 
   // Step 1: get invoice IDs
   let ids: bigint[]
-  if (cfg.explorerSupportsLogs) {
-    // Testnet: Blockscout explorer API (full history)
-    try {
-      ids = await fetchInvoiceIds(cfg.explorerBase, cfg.invoice, payee)
-    } catch (e) {
-      console.error('[ARCone] Explorer API failed', e)
-      setError('Could not load invoice list from explorer')
-      setStatus('error')
-      return
-    }
-  } else {
-    // Mainnet: enumerate ids from the contract
-    try {
-      const result = await fetchInvoiceIdsRpc(chainId, cfg.invoice)
-      ids = result.ids
-      setIsCapped(result.capped)
-    } catch (e) {
-      console.error('[ARCone] invoiceCount read failed', e)
-      setError('Could not load invoice list from chain')
-      setStatus('error')
-      return
-    }
+  try {
+    const result = await fetchInvoiceIds(chainId, cfg.invoice)
+    ids = result.ids
+    setIsCapped(result.capped)
+  } catch (e) {
+    console.error('[ARCone] invoiceCount read failed', e)
+    setError('Could not load invoice list from chain')
+    setStatus('error')
+    return
   }
 
   if (ids.length === 0) { setItems([]); setStatus('done'); return }
@@ -185,7 +145,7 @@ async function loadInvoices(
     const mine = datas
       .filter(d => {
         if (!d.payee) { console.error('[ARCone] invoice row missing payee — skipping'); return false }
-        return d.payee.toLowerCase() === payee.toLowerCase()
+        return isSameAddress(d.payee, wallet) || isSameAddress(d.payer, wallet)
       })
       .map(d => ({ id: d.id, data: d }))
       .sort((a, b) => (a.id > b.id ? -1 : 1))
@@ -198,31 +158,31 @@ async function loadInvoices(
   }
 }
 
-export function useInvoiceList(chainId: number, payee: string | undefined) {
+export function useInvoiceList(chainId: number, wallet: string | undefined) {
   const [items, setItems] = useState<InvoiceItem[]>([])
   const [status, setStatus] = useState<InvoiceListStatus>('idle')
   const [errorMsg, setError] = useState<string | null>(null)
   const [isCapped, setIsCapped] = useState(false)
   const { trigger, taskRef, run } = useAsyncRunner()
 
-  const loadKey = `${chainId}:${payee ?? ''}`
+  const loadKey = `${chainId}:${wallet ?? ''}`
   const prevKeyRef = useRef('')
 
   // Reads finish out of order. One started for another chain or wallet must not
   // write into this list: ids repeat across chains, so it would look legitimate.
   const isCurrent = useCallback(() => prevKeyRef.current === loadKey, [loadKey])
-  const load = useCallback((p: string) => {
+  const load = useCallback((w: string) => {
     const guard = <T,>(set: (v: T) => void) => (v: T) => { if (isCurrent()) set(v) }
-    return loadInvoices(chainId, p, guard(setItems), guard(setStatus), guard(setError), guard(setIsCapped))
+    return loadInvoices(chainId, w, guard(setItems), guard(setStatus), guard(setError), guard(setIsCapped))
   }, [chainId, isCurrent])
 
   if (prevKeyRef.current !== loadKey) {
     prevKeyRef.current = loadKey
-    if (!payee) {
+    if (!wallet) {
       run(() => Promise.resolve().then(() => { setItems([]); setStatus('idle'); setError(null); setIsCapped(false) }))
     } else {
-      const p = payee
-      run(() => { setItems([]); return load(p) })
+      const w = wallet
+      run(() => { setItems([]); return load(w) })
     }
   }
 
@@ -233,10 +193,10 @@ export function useInvoiceList(chainId: number, payee: string | undefined) {
   }, [trigger])
 
   const refresh = useCallback(() => {
-    if (!payee) return
-    const p = payee
-    run(() => load(p))
-  }, [payee, run, load])
+    if (!wallet) return
+    const w = wallet
+    run(() => load(w))
+  }, [wallet, run, load])
 
   const refreshOne = useCallback(async (id: bigint) => {
     const cfg = getChainConfig(chainId)

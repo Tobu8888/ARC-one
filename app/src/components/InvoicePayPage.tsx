@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useReadContract, useWriteContract, useWaitForTransactionReceipt, useAccount } from 'wagmi'
+import { useReadContract, useWriteContract, useWaitForTransactionReceipt, useAccount, useSwitchChain } from 'wagmi'
 import { erc20Abi } from 'viem'
 import { ConnectKitButton } from 'connectkit'
 import { CheckCircle2, Loader2, Clock, XCircle, ExternalLink } from 'lucide-react'
@@ -17,7 +17,7 @@ interface Props { invoiceId: string; chainId: number }
 type PayStep = 'idle' | 'approving' | 'paying' | 'done'
 
 export default function InvoicePayPage({ invoiceId, chainId }: Props) {
-  const { address, isConnected } = useAccount()
+  const { address, isConnected, chainId: walletChainId } = useAccount()
   const cfg = getChainConfig(chainId)
   const USDC_ADDRESS = cfg.usdc
   const [payStep, setPayStep] = useState<PayStep>('idle')
@@ -57,6 +57,8 @@ export default function InvoicePayPage({ invoiceId, chainId }: Props) {
   const insufficientBalance = invoice ? payerBalance < invoice.amount : false
   const shortfall = insufficientBalance && invoice ? invoice.amount - payerBalance : 0n
 
+  const { switchChainAsync, isPending: isSwitching } = useSwitchChain()
+  const isWrongChain = isConnected && walletChainId !== chainId
   const { writeContractAsync } = useWriteContract()
   const { data: payReceipt } = useWaitForTransactionReceipt({
     hash: payTxHash ?? undefined,
@@ -66,6 +68,16 @@ export default function InvoicePayPage({ invoiceId, chainId }: Props) {
   if (payReceipt && payStep === 'paying') setPayStep('done')
 
   const needsApprove = invoice && allowance !== undefined && allowance < invoice.amount
+
+  const handleSwitch = async () => {
+    setError(null)
+    try {
+      await switchChainAsync({ chainId })
+    } catch (e: unknown) {
+      console.error('[ARCone] switch network failed', e)
+      setError(`Could not switch. Choose ${cfg.name} in your wallet, then come back.`)
+    }
+  }
 
   const handleApprove = async () => {
     if (!invoice) return
@@ -225,22 +237,33 @@ export default function InvoicePayPage({ invoiceId, chainId }: Props) {
                             Insufficient balance — {fmt(shortfall)} USDC short
                           </p>
                         )}
-                        {needsApprove && (
-                          <button onClick={() => { void handleApprove() }}
-                            disabled={payStep === 'approving' || insufficientBalance}
-                            className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-60"
-                            style={{ background: 'var(--surface-strong)', color: 'var(--ink)', border: '1px solid var(--border-strong)' }}>
-                            {payStep === 'approving' ? <Loader2 className="size-4 animate-spin" /> : null}
-                            Approve USDC
+                        {isWrongChain ? (
+                          <button onClick={() => { void handleSwitch() }} disabled={isSwitching}
+                            className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-60 hover:opacity-90"
+                            style={{ background: 'var(--accent)', color: 'var(--accent-cta-text)' }}>
+                            {isSwitching && <Loader2 className="size-4 animate-spin" />}
+                            Switch to {cfg.name}
                           </button>
+                        ) : (
+                          <>
+                            {needsApprove && (
+                              <button onClick={() => { void handleApprove() }}
+                                disabled={payStep === 'approving' || insufficientBalance}
+                                className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                                style={{ background: 'var(--surface-strong)', color: 'var(--ink)', border: '1px solid var(--border-strong)' }}>
+                                {payStep === 'approving' ? <Loader2 className="size-4 animate-spin" /> : null}
+                                Approve USDC
+                              </button>
+                            )}
+                            <button onClick={() => { void handlePay() }}
+                              disabled={!!needsApprove || payStep === 'paying' || payStep === 'approving' || insufficientBalance}
+                              className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-40 hover:opacity-90"
+                              style={{ background: 'var(--accent)', color: 'var(--accent-cta-text)' }}>
+                              {payStep === 'paying' ? <Loader2 className="size-4 animate-spin" /> : <TokenUSDC variant="mono" size={16} />}
+                              Pay {fmt(invoice.amount)} USDC
+                            </button>
+                          </>
                         )}
-                        <button onClick={() => { void handlePay() }}
-                          disabled={!!needsApprove || payStep === 'paying' || payStep === 'approving' || insufficientBalance}
-                          className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-40 hover:opacity-90"
-                          style={{ background: 'var(--accent)', color: 'var(--accent-cta-text)' }}>
-                          {payStep === 'paying' ? <Loader2 className="size-4 animate-spin" /> : <TokenUSDC variant="mono" size={16} />}
-                          Pay {fmt(invoice.amount)} USDC
-                        </button>
                         {error && <p className="text-xs" style={{ color: 'var(--danger)' }}>{error}</p>}
                       </>
                     )}

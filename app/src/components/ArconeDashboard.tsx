@@ -16,7 +16,7 @@ import WhtExportBar, { listMonths } from '@/components/WhtExportBar'
 import { monthOf, receiptIdOf } from '@/wht-export'
 import { ARCONE_PAYOUTS_ABI } from '@/contracts/ArconePayouts'
 import { usePayoutHistory, type PayoutEvent } from '@/hooks/usePayoutHistory'
-import { useInvoiceList } from '@/hooks/useInvoiceList'
+import { useInvoiceList, isSameAddress } from '@/hooks/useInvoiceList'
 import { ARCONE_CHAINS, DEFAULT_CHAIN_ID, getChainConfig, buildTxExplorer } from '@/chainConfig'
 
 function fmtUsdc(chainId: number, v: bigint) {
@@ -283,6 +283,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [modalEvent, setModalEvent] = useState<PayoutEvent | null>(null)
   const [activeTab, setActiveTab] = useState<'payouts' | 'receipts' | 'invoices'>('payouts')
+  const [invoiceView, setInvoiceView] = useState<'issued' | 'toPay'>('issued')
   const [showCreateInvoice, setShowCreateInvoice] = useState(false)
   const [showSendModal, setShowSendModal] = useState(false)
   const [whtPeriod, setWhtPeriod] = useState<string | null>(null)   // null = latest month
@@ -327,6 +328,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
 
   const { events, status, isFallback, isCapped: isPayoutsCapped } = usePayoutHistory(selectedChainId, realtimePayouts)
   const { items: invoices, status: invStatus, errorMsg: invError, isCapped: isInvCapped, refreshOne: refreshInvoice, prepend: prependInvoice } = useInvoiceList(selectedChainId, address)
+  const shownInvoices = invoices.filter(({ data }) => isSameAddress(invoiceView === 'issued' ? data.payee : data.payer, address))
 
   // Filter to connected wallet only
   const myEvents = address
@@ -587,9 +589,21 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
               </div>
             ) : (
               <>
-                <button onClick={() => setShowCreateInvoice(true)} className="w-full py-3.5 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold transition-all hover:opacity-80 border-dashed" style={{ background: 'transparent', color: 'var(--accent)', border: '1.5px dashed rgba(77,157,224,0.4)' }}>
-                  <Plus className="size-4" />New Invoice
-                </button>
+                <div className="flex gap-1 p-1 rounded-2xl" style={{ background: 'var(--surface-muted)' }}>
+                  {([{ id: 'issued', label: 'Issued by me' }, { id: 'toPay', label: 'To pay' }] as const).map(({ id, label }) => (
+                    <button key={id} onClick={() => setInvoiceView(id)} aria-pressed={invoiceView === id} className="flex-1 py-1.5 rounded-xl text-xs font-semibold transition-all"
+                      style={invoiceView === id ? { background: 'var(--surface-strong)', color: 'var(--ink)', border: '1px solid var(--border-strong)' } : { color: 'var(--subtle)' }}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {invoiceView === 'issued' ? (
+                  <button onClick={() => setShowCreateInvoice(true)} className="w-full py-3.5 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold transition-all hover:opacity-80 border-dashed" style={{ background: 'transparent', color: 'var(--accent)', border: '1.5px dashed rgba(77,157,224,0.4)' }}>
+                    <Plus className="size-4" />New Invoice
+                  </button>
+                ) : shownInvoices.some(({ data }) => data.status === 0) && (
+                  <p className="text-xs px-1" style={{ color: 'var(--muted)' }}>Anyone can address an invoice to your wallet. Check the sender before you pay.</p>
+                )}
                 {invStatus === 'loading' && (
                   <div className="rounded-2xl p-6 flex items-center justify-center gap-2" style={{ background: 'var(--surface-strong)', border: '1px solid var(--border)' }}>
                     <Loader2 className="size-5 animate-spin" style={{ color: 'var(--accent)' }} />
@@ -608,15 +622,15 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
                     <p className="text-xs" style={{ color: 'var(--danger)' }}>{invError ?? 'Could not load invoices.'}</p>
                   </div>
                 )}
-                {invStatus === 'done' && invoices.length === 0 && (
+                {invStatus === 'done' && shownInvoices.length === 0 && (
                   <div className="rounded-2xl p-8 flex flex-col items-center gap-2" style={{ background: 'var(--surface-strong)', border: '1px solid var(--border)' }}>
                     <FileText className="size-8 opacity-30" style={{ color: 'var(--subtle)' }} />
-                    <p className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>No invoices yet</p>
-                    <p className="text-xs text-center" style={{ color: 'var(--muted)' }}>Create an invoice and share the link to get paid.</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{invoiceView === 'issued' ? 'No invoices yet' : 'Nothing to pay'}</p>
+                    <p className="text-xs text-center" style={{ color: 'var(--muted)' }}>{invoiceView === 'issued' ? 'Create an invoice and share the link to get paid.' : 'Invoices addressed to this wallet, or already paid by it, show up here.'}</p>
                   </div>
                 )}
-                {(invStatus === 'done' || invStatus === 'loading') && invoices.map(item => (
-                  <InvoiceRow key={String(item.id)} item={item} chainId={selectedChainId} onRefresh={(id) => { void refreshInvoice(id) }} />
+                {(invStatus === 'done' || invStatus === 'loading') && shownInvoices.map(item => (
+                  <InvoiceRow key={`${invoiceView}-${item.id}`} item={item} view={invoiceView} chainId={selectedChainId} onRefresh={(id) => { void refreshInvoice(id) }} />
                 ))}
               </>
             )}
@@ -630,7 +644,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
 
       {modalEvent && <TxDetailPanel ev={modalEvent} onClose={() => setModalEvent(null)} chainId={selectedChainId} />}
       {showSendModal && <SendPayoutModal chainId={selectedChainId} onClose={() => setShowSendModal(false)} onSuccess={() => setShowSendModal(false)} />}
-      {showCreateInvoice && <CreateInvoiceModal chainId={selectedChainId} onClose={() => setShowCreateInvoice(false)} onCreated={(id) => { setShowCreateInvoice(false); setActiveTab('invoices'); void prependInvoice(id) }} />}
+      {showCreateInvoice && <CreateInvoiceModal chainId={selectedChainId} onClose={() => setShowCreateInvoice(false)} onCreated={(id) => { setShowCreateInvoice(false); setActiveTab('invoices'); setInvoiceView('issued'); void prependInvoice(id) }} />}
     </div>
   )
 }

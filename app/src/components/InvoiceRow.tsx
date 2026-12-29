@@ -55,9 +55,10 @@ interface Props {
   item: InvoiceItem
   chainId: number
   onRefresh: (id: bigint) => void
+  view: 'issued' | 'toPay'
 }
 
-export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
+export default function InvoiceRow({ item, chainId, onRefresh, view }: Props) {
   const { address } = useAccount()
   const { id, data } = item
   const [expanded, setExpanded] = useState(false)
@@ -68,7 +69,8 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
 
   const isPayee = address?.toLowerCase() === data.payee.toLowerCase()
   const isPending = data.status === 0
-  const canCancel = isPayee && isPending
+  const isToPay = view === 'toPay'
+  const canCancel = !isToPay && isPayee && isPending
 
   const { writeContract, data: cancelHash, isPending: isCancelling } = useWriteContract()
   const { isLoading: isCancelWaiting, isSuccess: isCancelDone } = useWaitForTransactionReceipt({ hash: cancelHash })
@@ -86,12 +88,15 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
   }
 
   const dueStr = fmtDate(data.dueDate)
-  const payerLabel = data.payer === ZERO_ADDR ? 'Open link' : `${data.payer.slice(0, 8)}…${data.payer.slice(-6)}`
+  const shortAddr = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`
+  // The other side of the invoice: who bills you, or who you bill.
+  const partyLabel = isToPay ? shortAddr(data.payee) : data.payer === ZERO_ADDR ? 'Open link' : shortAddr(data.payer)
   const isBusy = isCancelling || isCancelWaiting
 
   return (
     <div className="rounded-2xl overflow-hidden transition-all" style={{ background: 'var(--surface-strong)', border: `1px solid ${expanded ? 'var(--border-strong)' : 'var(--border)'}` }}>
-      <button className="w-full px-4 py-3.5 flex items-center gap-3 hover:opacity-90 transition-opacity text-left" onClick={() => setExpanded(e => !e)}>
+      <div className="flex items-center">
+      <button className="flex-1 min-w-0 px-4 py-3.5 flex items-center gap-3 hover:opacity-90 transition-opacity text-left" onClick={() => setExpanded(e => !e)}>
         <div className="size-9 rounded-xl flex items-center justify-center shrink-0 font-mono text-xs font-bold"
           style={{ background: 'var(--surface-muted)', color: 'var(--accent)' }}>
           #{String(id)}
@@ -99,7 +104,7 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>{data.memo || '(no memo)'}</p>
           <p className="text-xs truncate" style={{ color: 'var(--muted)' }}>
-            {payerLabel}{dueStr ? ` · due ${dueStr}` : ''}
+            {isToPay ? `From ${partyLabel}` : partyLabel}{dueStr ? ` · due ${dueStr}` : ''}
           </p>
         </div>
         <div className="text-right shrink-0">
@@ -107,6 +112,14 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
           <StatusBadge status={data.status} dueDate={data.dueDate} />
         </div>
       </button>
+      {isToPay && isPending && (
+        <a href={buildInvoiceLink(chainId, id)}
+          className="shrink-0 mr-4 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90"
+          style={{ background: 'var(--accent)', color: 'var(--accent-cta-text)' }}>
+          Pay
+        </a>
+      )}
+      </div>
 
       {expanded && (
         <div className="px-4 pb-4 pt-2 border-t space-y-3" style={{ borderColor: 'var(--border)' }}>
@@ -123,8 +136,8 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl p-2.5" style={{ background: 'var(--surface-muted)', border: '1px solid var(--border)' }}>
-              <p className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: 'var(--subtle)' }}>Payer</p>
-              <p className="mono text-xs truncate" style={{ color: 'var(--ink-2)' }}>{payerLabel}</p>
+              <p className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: 'var(--subtle)' }}>{isToPay ? 'Payee' : 'Payer'}</p>
+              <p className="mono text-xs truncate" style={{ color: 'var(--ink-2)' }}>{partyLabel}</p>
             </div>
             <div className="rounded-xl p-2.5" style={{ background: 'var(--surface-muted)', border: '1px solid var(--border)' }}>
               <p className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: 'var(--subtle)' }}>Due date</p>
@@ -137,7 +150,7 @@ export default function InvoiceRow({ item, chainId, onRefresh }: Props) {
             <a href={buildInvoiceLink(chainId, id)} target="_blank" rel="noreferrer"
               className="flex items-center gap-1 text-[10px] font-medium px-2 py-1 rounded-lg transition-all hover:opacity-80"
               style={{ background: 'var(--surface-muted)', color: 'var(--muted)', border: '1px solid var(--border)' }}>
-              <ExternalLink className="size-3" />Preview
+              <ExternalLink className="size-3" />{isToPay ? 'Open' : 'Preview'}
             </a>
             {cancelHash && !isCancelling && !isCancelWaiting && (
               <a href={buildTxExplorer(chainId, cancelHash)} target="_blank" rel="noreferrer"
