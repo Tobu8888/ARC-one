@@ -12,7 +12,7 @@ const FEATURES = [
   {
     icon: Shield,
     title: 'Withholding tax — automatic',
-    body: 'Outbound payouts automatically withhold 3% and emit an on-chain WHT receipt per transaction — PND.53-ready for your accounting.',
+    body: 'Outbound payouts automatically withhold 3% and emit an on-chain WHT record per transaction. Export them as CSV or PDF for your accountant.',
   },
   {
     icon: FileText,
@@ -94,7 +94,7 @@ export default function LandingPage({ onEnter, chainId = DEFAULT_CHAIN_ID }: { o
           className="max-w-md mb-10 text-pretty"
           style={{ fontSize: '1.05rem', lineHeight: 1.6, color: 'var(--muted)' }}
         >
-          ARCone handles USDC payouts with automatic 3% WHT receipts (PND.53-ready),
+          ARCone handles USDC payouts with automatic 3% WHT records,
           and shareable invoices for full-amount settlement — all on-chain, non-custodial.
         </p>
 

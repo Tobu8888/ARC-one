@@ -9,7 +9,7 @@
 ARCone is a B2B payout platform for cross-border payments on Arc Testnet.
 - Send USDC to contractors anywhere in the world, settled in <2 seconds
 - Automatic 3% withholding tax split on every payout — withheld amount goes to treasury
-- On-chain WHT receipt per transaction (PND.53-ready concept)
+- On-chain WHT receipt per transaction (a record, not a tax filing)
 - Create invoices and share a payment link — client pays with one click
 - Non-custodial: keys never leave the user's device
 

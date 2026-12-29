@@ -72,8 +72,8 @@ module.exports = function receiptHtml(rows, { chain, gross, withheld, net, from,
   </table>
   <p class="note">
     Amounts are USDC. Each row is a PayoutSent event and can be checked against the
-    transaction linked beside it. This is a working paper for filing, not a filing:
-    PND.53 is submitted through rd.go.th.
+    transaction linked beside it. This is a working paper, not a tax filing.
+    Confirm the form and rate with your accountant.
   </p>
 </body>
 </html>

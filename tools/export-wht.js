@@ -7,8 +7,8 @@
  *                      [--to YYYY-MM-DD] [--csv out.csv] [--html out.html]
  *
  * Every row comes from a PayoutSent event, so the export can be checked against
- * the chain line by line. It is a working paper for filing, not a filing: PND.53
- * still goes through rd.go.th.
+ * the chain line by line. It is a working paper, not a tax filing: which form
+ * and rate apply depends on who was paid.
  */
 
 const fs = require('fs');

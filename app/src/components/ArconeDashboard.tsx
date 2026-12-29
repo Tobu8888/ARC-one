@@ -12,6 +12,8 @@ import ArconeLockup, { ArconeModalIcon } from '@/components/ArconeLockup'
 import SendPayoutModal from '@/components/SendPayoutModal'
 import CreateInvoiceModal from '@/components/CreateInvoiceModal'
 import InvoiceRow from '@/components/InvoiceRow'
+import WhtExportBar, { listMonths } from '@/components/WhtExportBar'
+import { monthOf, receiptIdOf } from '@/wht-export'
 import { ARCONE_PAYOUTS_ABI } from '@/contracts/ArconePayouts'
 import { usePayoutHistory, type PayoutEvent } from '@/hooks/usePayoutHistory'
 import { useInvoiceList } from '@/hooks/useInvoiceList'
@@ -160,8 +162,8 @@ function BreakdownCard({ ev, chainId }: { ev: PayoutEvent; chainId: number }) {
 
 function ReceiptCard({ ev }: { ev: PayoutEvent }) {
   const pct = (ev.withholdingBps / 100).toFixed(0)
-  const receiptId = `WHT-${ev.txHash.slice(2, 10).toUpperCase()}`
-  const tags = ['PND.53-ready', `${pct}% withheld`, 'on-chain proof']
+  const receiptId = receiptIdOf(ev)
+  const tags = ['WHT record', `${pct}% withheld`, 'on-chain proof']
   return (
     <div className="rounded-2xl p-4" style={{ background: 'var(--surface-muted)', border: '1px solid var(--border)' }}>
       <div className="flex items-center justify-between mb-3">
@@ -179,9 +181,9 @@ function ReceiptCard({ ev }: { ev: PayoutEvent }) {
       <div className="flex flex-wrap gap-1.5 mb-3">
         {tags.map(tag => (
           <span key={tag} className="text-[10px] font-semibold px-2 py-0.5 rounded-lg" style={{
-            background: tag === 'PND.53-ready' ? 'rgba(245,200,66,0.12)' : 'rgba(77,157,224,0.12)',
-            color: tag === 'PND.53-ready' ? 'var(--wht-gold)' : 'var(--accent)',
-            border: `1px solid ${tag === 'PND.53-ready' ? 'rgba(245,200,66,0.25)' : 'rgba(77,157,224,0.2)'}`,
+            background: tag === 'WHT record' ? 'rgba(245,200,66,0.12)' : 'rgba(77,157,224,0.12)',
+            color: tag === 'WHT record' ? 'var(--wht-gold)' : 'var(--accent)',
+            border: `1px solid ${tag === 'WHT record' ? 'rgba(245,200,66,0.25)' : 'rgba(77,157,224,0.2)'}`,
           }}>{tag}</span>
         ))}
       </div>
@@ -283,6 +285,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
   const [activeTab, setActiveTab] = useState<'payouts' | 'receipts' | 'invoices'>('payouts')
   const [showCreateInvoice, setShowCreateInvoice] = useState(false)
   const [showSendModal, setShowSendModal] = useState(false)
+  const [whtPeriod, setWhtPeriod] = useState<string | null>(null)   // null = latest month
   const [realtimePayouts, setRealtimePayouts] = useState<PayoutEvent[]>([])
 
   const cfg = getChainConfig(selectedChainId)
@@ -329,6 +332,10 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
   const myEvents = address
     ? events.filter(e => e.sender.toLowerCase() === address.toLowerCase())
     : []
+
+  const whtMonths = listMonths(myEvents)
+  const period = whtPeriod === 'all' || (whtPeriod && whtMonths.includes(whtPeriod)) ? whtPeriod : whtMonths[0]
+  const whtEvents = period === 'all' ? myEvents : myEvents.filter(e => monthOf(e) === period)
 
   const { data: usdcBalance } = useReadContract({
     address: USDC_ADDRESS,
@@ -499,7 +506,7 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
             {cfg.isTestnet && (
               <div className="rounded-2xl px-4 py-3 flex items-center gap-2" style={{ background: 'rgba(245,200,66,0.08)', border: '1px solid rgba(245,200,66,0.2)' }}>
                 <Clock className="size-4 shrink-0" style={{ color: 'var(--wht-gold)' }} />
-                <p className="text-xs" style={{ color: 'var(--wht-gold)' }}>Testnet demo — receipts are on-chain proofs. PND.53 filing still requires rd.go.th e-filing.</p>
+                <p className="text-xs" style={{ color: 'var(--wht-gold)' }}>Testnet demo — receipts are on-chain proofs. They are not a tax filing.</p>
               </div>
             )}
             {status === 'loading' && (
@@ -520,13 +527,17 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
                 <p className="text-xs" style={{ color: 'var(--muted)' }}>WHT receipts are generated automatically per payout.</p>
               </div>
             )}
-            {isConnected && myEvents.map(ev => {
+            {address && status === 'done' && myEvents.length > 0 && (
+              <WhtExportBar chainId={selectedChainId} payer={address} events={whtEvents} months={whtMonths}
+                period={period} onPeriodChange={setWhtPeriod} complete={!isPayoutsCapped} />
+            )}
+            {isConnected && whtEvents.map(ev => {
               const pct = (ev.withholdingBps / 100).toFixed(0)
               const wht = fmt(ev.withheldAmount)
               const net = fmt(ev.netAmount)
-              const receiptId = `WHT-${ev.txHash.slice(2, 10).toUpperCase()}`
+              const receiptId = receiptIdOf(ev)
               const date = fmtDate(ev.timestamp)
-              const tags = ['PND.53-ready', `${pct}% withheld`, 'on-chain proof']
+              const tags = ['WHT record', `${pct}% withheld`, 'on-chain proof']
               return (
                 <div key={`${ev.txHash}:${ev.logIndex}`} className="rounded-2xl p-4 space-y-3" style={{ background: 'var(--surface-strong)', border: '1px solid var(--border)' }}>
                   <div className="flex items-start justify-between gap-3">
@@ -539,9 +550,9 @@ export default function ArconeDashboard({ initialChainId, onChainChange }: Arcon
                   <div className="flex flex-wrap gap-1.5">
                     {tags.map(tag => (
                       <span key={tag} className="text-[10px] font-semibold px-2 py-0.5 rounded-lg" style={{
-                        background: tag === 'PND.53-ready' ? 'rgba(245,200,66,0.12)' : 'rgba(77,157,224,0.12)',
-                        color: tag === 'PND.53-ready' ? 'var(--wht-gold)' : 'var(--accent)',
-                        border: `1px solid ${tag === 'PND.53-ready' ? 'rgba(245,200,66,0.25)' : 'rgba(77,157,224,0.2)'}`,
+                        background: tag === 'WHT record' ? 'rgba(245,200,66,0.12)' : 'rgba(77,157,224,0.12)',
+                        color: tag === 'WHT record' ? 'var(--wht-gold)' : 'var(--accent)',
+                        border: `1px solid ${tag === 'WHT record' ? 'rgba(245,200,66,0.25)' : 'rgba(77,157,224,0.2)'}`,
                       }}>{tag}</span>
                     ))}
                   </div>
